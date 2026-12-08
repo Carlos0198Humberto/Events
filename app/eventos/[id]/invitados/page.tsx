@@ -2075,7 +2075,7 @@ export default function AgregarInvitados() {
                 <span className="list-badge">{todosInvitados.length}</span>
               </div>
               {todosInvitados.length > 0 && (
-                <div style={{ display: "flex", gap: 6 }}>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
                 <button
                   type="button"
                   className="btn-varios"
@@ -2119,6 +2119,22 @@ export default function AgregarInvitados() {
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.5" cy="8.5" r="1.5" /><path d="M21 15l-5-5L5 21" /></svg>
                   {zipProgreso ? `Tarjetas ${zipProgreso}` : "Tarjetas (ZIP)"}
                 </button>
+                {/* En papel, para quien no tiene teléfono: varias por hoja, con su versículo */}
+                <Link
+                  href={`/eventos/${id}/imprimir`}
+                  title="Invitaciones en papel para quien no tiene teléfono"
+                  style={{
+                    display: "flex", alignItems: "center", gap: 6,
+                    background: "rgba(79,70,229,0.10)",
+                    border: "1px solid rgba(79,70,229,0.30)", borderRadius: 10,
+                    padding: "6px 12px", fontSize: 11, fontWeight: 700,
+                    color: "var(--accent2)", textDecoration: "none",
+                    fontFamily: "inherit", whiteSpace: "nowrap",
+                  }}
+                >
+                  <IcoImpresora size={13} />
+                  Imprimir
+                </Link>
                 </div>
               )}
             </div>

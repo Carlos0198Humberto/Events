@@ -4,6 +4,7 @@ import { supabase } from "@/lib/supabase";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AppLogo } from "@/app/components/AppLogo";
+import { IcoImpresora } from "@/app/components/Iconos";
 import { openWhatsApp } from "@/app/utils/openWhatsApp";
 import { saludo, tratoDe } from "@/lib/tratoInvitado";
 
@@ -1419,6 +1420,11 @@ export default function Dashboard() {
                             Reuniones del día
                           </Link>
                         )}
+                        {/* En papel, para quien no tiene teléfono: varias por hoja, con su versículo */}
+                        <Link href={`/eventos/${evento.id}/imprimir`} className="pa-link">
+                          <IcoImpresora size={14} />
+                          Imprimir invitaciones
+                        </Link>
                       </div>
 
                       {/* Expand */}
