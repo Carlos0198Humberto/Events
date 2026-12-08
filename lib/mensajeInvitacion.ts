@@ -88,7 +88,34 @@ function firma(evento: EventoMensaje) {
   return quien ? `Con cariño, ${quien}` : "";
 }
 
-// " antes del 10 de noviembre", solo si ese día todavía no pasó y es antes del evento
+// ¿Quien invita habla de «yo» o de «nosotros»? Lo mismo que dice la frase que
+// invita (fraseInvitacion): la boda es de dos, la quinceañera habla ella, y en
+// graduación y cumpleaños depende de si firma el festejado o la familia.
+function hablaUno(evento: EventoTarjeta): boolean {
+  if (evento.tipo === "boda") return false;
+  if (evento.tipo === "quinceañera") return true;
+  return (evento.tipo === "graduacion" || evento.tipo === "cumpleaños") && hablaElProtagonista(evento);
+}
+
+/**
+ * Para qué se pide confirmar: no es una formalidad, es para organizar el día
+ * (sillas, comida, transporte). Con `formal` va de usted: la invitación impresa.
+ */
+export function fraseLogistica(evento: EventoTarjeta, trato: Trato, formal = false): string {
+  const lo = formal || trato === "plural" ? "se lo" : "te lo";
+  return `La confirmación es para la logística; ${lo} ${hablaUno(evento) ? "agradecería" : "agradeceríamos"} mucho.`;
+}
+
+// "✅ Confirmá tu asistencia antes del 10 de noviembre:" (el enlace va en la línea de abajo)
+function pedirConfirmar(evento: EventoMensaje, plural: boolean, hoy: Date) {
+  return `✅ ${plural ? "Confirmen su asistencia" : "Confirmá tu asistencia"}${plazo(evento, hoy) || " aquí"}:`;
+}
+
+/** " antes del 10 de noviembre", solo si ese día todavía no pasó y es antes del evento. */
+export function plazoConfirmacion(evento: EventoMensaje, hoy = new Date()): string {
+  return plazo(evento, hoy);
+}
+
 function plazo(evento: EventoMensaje, hoy: Date) {
   const limite = evento.fecha_limite_confirmacion;
   if (!limite || diasHasta(limite, hoy) < 0) return "";
@@ -106,15 +133,14 @@ export function armarMensajeInvitacion(evento: EventoMensaje, nombreInvitado: st
   // Si el título ya nombra al graduado, la frase no lo repite ("…celebrar este logro")
   const frase = fraseInvitacion(evento, plural, t.nombra);
   const lugares = opciones.personas && opciones.personas > 1 ? `\u{1F39F}️ ${opciones.personas} lugares reservados` : "";
-  const confirmar = plural
-    ? `✅ Confirmen su asistencia${plazo(evento, hoy) || " aquí"}:`
-    : `✅ Confirmá tu asistencia${plazo(evento, hoy) || " aquí"}:`;
 
   return [
     t.texto,
     `${saludo(nombreDePila(nombreInvitado), trato)}:\n${mayuscula(frase)}.`,
     [cuandoYDonde(evento, hoy), lugares].filter(Boolean).join("\n"),
-    `${confirmar}\n${link}`,
+    `${pedirConfirmar(evento, plural, hoy)}\n${link}`,
+    // Después del enlace (que sigue solo en su línea): por qué se pide confirmar
+    fraseLogistica(evento, trato),
     firma(evento),
   ].filter(Boolean).join("\n\n");
 }
@@ -223,31 +249,22 @@ export function armarMensajeDia(evento: EventoMensaje, nombreInvitado: string, l
 }
 
 /**
- * Recordatorio para quien todavía no confirmó: cuánto falta, cuándo y dónde,
- * y el mismo enlace personal. Un empujoncito, no otra invitación.
+ * Recordatorio para quien todavía no confirmó. Solo tres cosas: que es un
+ * recordatorio (de qué y qué día), hasta cuándo se confirma y el mismo enlace
+ * personal. La hora, el lugar y lo demás ya están en la invitación: repetirlos
+ * lo volvía otra invitación, y contar los días o decir «todavía no recibimos
+ * tu confirmación» sonaba a reclamo.
  */
 export function armarMensajeRecordatorio(evento: EventoMensaje, nombreInvitado: string, link: string, trato: Trato, hoy = new Date()): string {
-  const plural = trato === "plural";
-  const motivo = motivoCelebracion(evento);
-  const dias = evento.fecha ? diasHasta(evento.fecha, hoy) : null;
-  const cuando =
-    dias === 0 ? `hoy celebramos ${motivo}`
-    : dias === 1 ? `mañana celebramos ${motivo}`
-    : dias === 7 ? `falta una semana para celebrar ${motivo}`
-    : dias !== null && dias > 1 && dias < 7 ? `faltan ${dias} días para celebrar ${motivo}`
-    : `se acerca el día de celebrar ${motivo}`;
-  const recordamos = plural
-    ? `Les recordamos con cariño que ${cuando}, y todavía no recibimos su confirmación.`
-    : `Te recordamos con cariño que ${cuando}, y todavía no recibimos tu confirmación.`;
-  const confirmar = plural
-    ? `¿Nos acompañan? Confirmen${plazo(evento, hoy)} aquí:`
-    : `¿Nos acompañás? Confirmá${plazo(evento, hoy)} aquí:`;
+  const emoji = EMOJI[evento.tipo];
+  const dia = evento.fecha ? fechaCorta(evento.fecha, hoy) : "";
+  // "Sábado 31 de octubre" → ", el sábado 31 de octubre"
+  const cuando = dia ? `, el ${dia.charAt(0).toLowerCase()}${dia.slice(1)}` : "";
+  const recordatorio = `${emoji ? `${emoji} ` : ""}Este es un recordatorio de ${motivoCelebracion(evento)}${cuando}.`;
 
   return [
-    titulo(evento).texto,
-    `${saludo(nombreDePila(nombreInvitado), trato)}:\n${recordamos}`,
-    cuandoYDonde(evento, hoy),
-    `${confirmar}\n${link}`,
+    `${saludo(nombreDePila(nombreInvitado), trato)}:\n${recordatorio}`,
+    `${pedirConfirmar(evento, trato === "plural", hoy)}\n${link}`,
     firma(evento),
   ].filter(Boolean).join("\n\n");
 }

@@ -27,15 +27,29 @@ const grad = (extra: Partial<EventoMensaje> = {}): EventoMensaje => ({
 const enlaces = (texto: string) => texto.match(/https?:\/\/\S+/g) ?? [];
 
 describe("armarMensajeInvitacion", () => {
-  it("es corto: título, saludo, cuándo/dónde, enlace y firma", () => {
+  it("es corto: título, saludo, cuándo/dónde, enlace, para qué es la confirmación y firma", () => {
     const m = armarMensajeInvitacion(grad(), "Wendy", LINK, "f", HOY);
     expect(m).toBe([
       "🎓 Graduación de Chavarría Aparicio",
       "Querida Wendy:\nCon mucha alegría te invito a celebrar mi graduación.",
       "🗓️ Sábado 31 de octubre · 8:40 p. m.\n🏛️ IEAPES",
       `✅ Confirmá tu asistencia antes del 20 de octubre:\n${LINK}`,
+      "La confirmación es para la logística; te lo agradecería mucho.",
       "Con cariño, Chavarría Aparicio",
     ].join("\n\n"));
+  });
+
+  it("explica que la confirmación es para la logística y agradece, según quién invita y a quién", () => {
+    expect(armarMensajeInvitacion(grad(), "Los López", LINK, "plural", HOY)).toContain("La confirmación es para la logística; se lo agradecería mucho.");
+    const familia = grad({ tarjeta: { familia: "Familia Chavarría Aparicio" } });
+    expect(armarMensajeInvitacion(familia, "Ana", LINK, "f", HOY)).toContain("La confirmación es para la logística; te lo agradeceríamos mucho.");
+    expect(armarMensajeInvitacion(familia, "Los López", LINK, "plural", HOY)).toContain("La confirmación es para la logística; se lo agradeceríamos mucho.");
+  });
+
+  it("la aclaración va después del enlace, que sigue solo en su línea", () => {
+    const lineas = armarMensajeInvitacion(grad(), "Ana", LINK, "f", HOY).split("\n");
+    expect(lineas).toContain(LINK);
+    expect(lineas.indexOf("La confirmación es para la logística; te lo agradecería mucho.")).toBeGreaterThan(lineas.indexOf(LINK));
   });
 
   it("lleva un solo enlace (WhatsApp arma la vista previa con el primero)", () => {
@@ -101,9 +115,33 @@ describe("armarMensajeDia", () => {
 });
 
 describe("armarMensajeRecordatorio", () => {
-  it("cuenta los días que faltan y lleva el enlace", () => {
+  it("dice solo que es un recordatorio, hasta cuándo se confirma y el enlace", () => {
+    const m = armarMensajeRecordatorio(grad(), "Ana", LINK, "f", HOY);
+    expect(m).toBe([
+      "Querida Ana:\n🎓 Este es un recordatorio de mi graduación, el sábado 31 de octubre.",
+      `✅ Confirmá tu asistencia antes del 20 de octubre:\n${LINK}`,
+      "Con cariño, Chavarría Aparicio",
+    ].join("\n\n"));
+    expect(enlaces(m)).toEqual([LINK]);
+  });
+
+  it("no repite la hora ni el lugar, ni cuenta los días: eso ya está en la invitación", () => {
     const m = armarMensajeRecordatorio(grad(), "Ana", LINK, "f", new Date(2026, 9, 28));
-    expect(m).toContain("faltan 3 días");
+    expect(m).not.toMatch(/IEAPES|8:40|faltan|todavía no|logística/);
+    // El plazo (20 de octubre) ya pasó: no se menciona
+    expect(m).toContain(`✅ Confirmá tu asistencia aquí:\n${LINK}`);
+  });
+
+  it("habla en plural y, si invita la familia, nombra a quien se gradúa", () => {
+    const m = armarMensajeRecordatorio(grad({ tarjeta: { graduando: "Andrea Castillo", familia: "Familia Castillo Pérez" } }), "Los López", LINK, "plural", HOY);
+    expect(m).toContain("Queridos Los López:\n🎓 Este es un recordatorio de la graduación de Andrea Castillo, el sábado 31 de octubre.");
+    expect(m).toContain("✅ Confirmen su asistencia antes del 20 de octubre:");
+    expect(m.endsWith("Con cariño, Familia Castillo Pérez")).toBe(true);
+  });
+
+  it("sin fecha cargada, igual recuerda y lleva el enlace", () => {
+    const m = armarMensajeRecordatorio(grad({ fecha: null, fecha_limite_confirmacion: null }), "Ana", LINK, "f", HOY);
+    expect(m).toContain("🎓 Este es un recordatorio de mi graduación.");
     expect(enlaces(m)).toEqual([LINK]);
   });
 });
