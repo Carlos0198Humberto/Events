@@ -8,6 +8,7 @@ import { openWhatsApp } from "@/app/utils/openWhatsApp";
 import { armarDatosTarjeta, asistioAlEvento, cartaDistancia, dedicatoriaDistancia, limpiarCartaPersonal, limpiarDedicatoriaPersonal, enAgradecimiento, enReserva, sugerenciasGracias, sugerenciasReserva, textosGracias, textosReserva, versiculoDeEvento, vinculoDe, VINCULOS_DISTANCIA, type ExtrasTarjeta, type VinculoDistancia } from "@/lib/tarjetaInvitacion";
 import { generarTarjetaPNG, cargarFuentesTarjeta } from "@/lib/tarjetaCanvas";
 import { armarMensajeDia, armarMensajeDistancia, armarMensajeGracias, armarMensajeInvitacion, armarMensajeRecordatorio, armarMensajeReserva, diasHasta } from "@/lib/mensajeInvitacion";
+import { conReintentos, esErrorPasajero, mensajeErrorAlta, nuevoTokenInvitado, yaEstabaGuardado } from "@/lib/altaInvitado";
 import { type Versiculo } from "@/lib/versiculos";
 import EnvioEnGrupo, { type MarcasEnvio, type TipoEnvio } from "./EnvioEnGrupo";
 import VersiculoEvento from "./VersiculoEvento";
@@ -443,23 +444,36 @@ export default function AgregarInvitados() {
     // A distancia: un solo lugar y sin elegir cupo (no viene al evento)
     const elige = aDistancia ? false : cupoElijeInvitado;
     const personas = elige ? null : aDistancia ? 1 : Math.max(1, parseInt(numPersonas) || 1);
-    const { data, error } = await supabase
-      .from("invitados")
-      .insert({
-        evento_id: id,
-        nombre: nombre.trim(),
-        telefono: telefono.trim() || null,
-        num_personas: personas ?? 1,
-        cupo_elije_invitado: elige,
-        ...(aDistancia ? { a_distancia: true, ...(vinculoOk ? { vinculo: vinculoNuevo } : {}) } : {}),
-      })
-      .select()
-      .single();
+    // El token lo pone el navegador (antes lo ponía la base): así, si la base
+    // está lenta y hay que reintentar, el mismo invitado no se guarda dos veces
+    const token = nuevoTokenInvitado();
+    const fila = {
+      evento_id: id,
+      nombre: nombre.trim(),
+      telefono: telefono.trim() || null,
+      num_personas: personas ?? 1,
+      cupo_elije_invitado: elige,
+      token,
+      ...(aDistancia ? { a_distancia: true, ...(vinculoOk ? { vinculo: vinculoNuevo } : {}) } : {}),
+    };
+    // La base gratuita a veces tarda más de lo que le dejan y corta la consulta
+    // (57014): no es un límite de invitados, así que se reintenta sola
+    const alta = await conReintentos<{ id: string; token: string }>(
+      () => supabase.from("invitados").insert(fila).select().single(),
+      { alReintentar: () => toast.info("La base de datos está lenta. Reintentando…") },
+    );
+    let { data, error } = alta;
+    // Un intento anterior sí se había guardado y solo se perdió la respuesta
+    if (yaEstabaGuardado(error, alta.intentos)) {
+      ({ data, error } = await supabase.from("invitados").select().eq("token", token).single());
+    }
 
-    if (error) {
-      const falta = aDistancia && /a_distancia/i.test(error.message || "");
-      setError(falta ? "Para invitados a distancia falta correr supabase-distancia.sql en Supabase." : "Error al agregar invitado. Intenta de nuevo.");
-      toast.error(falta ? "Falta correr supabase-distancia.sql" : "No se pudo agregar. Intentá de nuevo.");
+    if (error || !data) {
+      const falta = aDistancia && /a_distancia/i.test(error?.message || "");
+      setError(falta ? "Para invitados a distancia falta correr supabase-distancia.sql en Supabase." : mensajeErrorAlta(error));
+      toast.error(falta ? "Falta correr supabase-distancia.sql"
+        : esErrorPasajero(error) ? "La base de datos está lenta: no se guardó. Probá en un minuto."
+        : "No se pudo agregar. Intentá de nuevo.");
     } else {
       const nuevo: Invitado = {
         id: data.id,
